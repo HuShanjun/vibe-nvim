@@ -62,10 +62,15 @@ return {
         hl["Visual"] = { bg = c.bg_visual }
         hl["LineNr"] = { fg = c.comment }
         hl["CursorLineNr"] = { fg = c.orange, bold = true }
-        hl["DiagnosticVirtualTextError"] = { bg = c.error .. "18", fg = c.error }
-        hl["DiagnosticVirtualTextWarn"] = { bg = c.warning .. "18", fg = c.warning }
-        hl["DiagnosticVirtualTextInfo"] = { bg = c.info .. "18", fg = c.info }
-        hl["DiagnosticVirtualTextHint"] = { bg = c.hint .. "18", fg = c.hint }
+        -- 行尾诊断文字给一层淡淡底色。
+        -- 注意：这里必须用 util.blend 把颜色和背景按比例混合，
+        -- 不能写成 c.error .. "18" 那种 8 位十六进制（#rrggbbaa）；
+        -- nvim_set_hl 只认 #rrggbb，8 位色会被判为 Invalid highlight color 而报错。
+        local util = require("tokyonight.util")
+        hl["DiagnosticVirtualTextError"] = { bg = util.blend(c.error, 0.12, c.bg), fg = c.error }
+        hl["DiagnosticVirtualTextWarn"] = { bg = util.blend(c.warning, 0.12, c.bg), fg = c.warning }
+        hl["DiagnosticVirtualTextInfo"] = { bg = util.blend(c.info, 0.12, c.bg), fg = c.info }
+        hl["DiagnosticVirtualTextHint"] = { bg = util.blend(c.hint, 0.12, c.bg), fg = c.hint }
 
         -- 补全菜单：选中项更柔和，避免刺眼
         hl["PmenuSel"] = { bg = c.bg_visual, bold = true }
