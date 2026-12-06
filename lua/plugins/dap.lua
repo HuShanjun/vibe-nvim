@@ -46,8 +46,11 @@ return {
 
       -- ---------- 找到 codelldb 的安装位置 ----------
       -- mason 安装后的标准路径；也兼容用户放在扩展目录里的情况。
+      -- 文件名随平台变化：mac/Linux 是 codelldb，Windows 是 codelldb.exe
+      local is_windows = package.config:sub(1, 1) == "\\"
+      local exe_suffix = is_windows and ".exe" or ""
       local mason_path = vim.fn.stdpath("data") .. "/mason/packages/codelldb"
-      local codelldb_path = mason_path .. "/extension/adapter/codelldb"
+      local codelldb_path = mason_path .. "/extension/adapter/codelldb" .. exe_suffix
       local liblldb_path = mason_path .. "/extension/lldb/lib/liblldb.dylib"
 
       dap.adapters.codelldb = function(callback)
@@ -55,9 +58,11 @@ return {
           vim.notify("未找到 codelldb，请先执行 :MasonInstall codelldb", vim.log.levels.ERROR)
           return
         end
-        -- macOS 上必须显式指定 --liblldb，否则适配器启动后不响应请求
-        -- （表现为 "Debug adapter didn't respond"）
         local args = { "--port", "${port}" }
+        -- macOS 上必须显式指定 --liblldb，否则适配器启动后不响应请求
+        -- （表现为 "Debug adapter didn't respond"）。
+        -- Windows / Linux 上 codelldb 会自己加载同目录下的 lldb 动态库，
+        -- 传了反而可能因为加载到重复的库而崩溃，所以只在文件存在时追加。
         if vim.uv.fs_stat(liblldb_path) then
           vim.list_extend(args, { "--liblldb", liblldb_path })
         end
