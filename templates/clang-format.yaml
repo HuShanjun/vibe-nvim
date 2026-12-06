@@ -1,0 +1,42 @@
+# 推荐的 C/C++ 代码风格模板（4 空格缩进 + K&R 大括号）
+# 用法：复制到你的工程根目录，改名为 .clang-format
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+# 缩进：与编辑器默认的 4 空格保持一致
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+
+# 大括号：函数另起一行，控制语句紧跟（部分团队偏好），这里统一 K&R 风格
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Empty
+
+# 行宽
+ColumnLimit: 100
+
+# 指针对齐：int* p 还是 int *p，按团队习惯改
+PointerAlignment: Left
+DerivePointerAlignment: false
+
+# 排序与对齐
+SortIncludes: CaseSensitive
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+
+# 命名空间内容不缩进（多数 C++ 工程习惯）
+NamespaceIndentation: None
+
+# 空行
+MaxEmptyLinesToKeep: 1
+KeepEmptyLinesAtTheStartOfBlocks: false
+
+# 其他
+BreakBeforeBinaryOperators: NonAssignment
+ReflowComments: true
+SpacesBeforeTrailingComments: 2
