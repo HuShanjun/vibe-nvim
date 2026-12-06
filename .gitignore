@@ -1,0 +1,7 @@
+# Neovim 运行时产物，不需要进版本库
+*.swp
+*.swo
+*~
+.DS_Store
+
+# 注意：lazy.nvim 的 lazy-lock.json 需要提交，用于锁定插件版本
