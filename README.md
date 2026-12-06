@@ -153,7 +153,11 @@ clangd 需要编译参数才能正确解析代码，按优先级读取：
 1. **没有 Nerd Font**：本机未安装 Nerd Font，配置里所有图标都换成了普通字符与文字。若之后装了 Nerd Font，可把 `ui.lua` 里的 `show_buffer_icons`、`icons.mappings`、各插件的 `icon.enabled` 打开。
 2. **treesitter 解析器**：`auto_install` 故意关闭。启动时的异步下载会阻塞界面事件（表现为 LSP 迟迟不附加、补全不弹），首次请用 `:TSInstallSync` 手动装。
 3. **首次打开大工程**：clangd 会在后台索引（`--background-index`），右下角有进度条，几分钟内 CPU 占用升高属正常，索引完成后跳转与补全才全量可用。
-4. **调试**：`codelldb` 需先 `:MasonInstall codelldb`；编译时务必带 `-g`（CMake 默认 Debug 配置已包含）。
+4. **调试（macOS 关键一步）**：`codelldb` 已通过 mason 装好，适配器路径也已配好。但 macOS 的 `taskgated` 会拒绝未授权的调试附加，表现为
+   `attach failed (Not allowed to attach to process)`。解决方式：
+   打开「系统设置 → 隐私与安全性 → 开发者工具」，把你使用的终端（iTerm2 / Terminal / WezTerm 等）加入列表并勾选；如果列表是空的，先在终端里执行一次 `lldb --version` 触发系统提示。
+   另外，编译时务必带 `-g`（CMake 的 Debug 配置默认包含）。
+   （已顺带对 codelldb 做了 ad-hoc 重签名并附加 `get-task-allow` 权限，仍需要上面的系统授权。）
 5. **`Ctrl+/` 终端键码**：部分终端发不出 `Ctrl+/`，此时用 `Ctrl+_` 或 `gcc`（普通模式）/ `gc`（可视模式）。
 
 ## 七、版本管理

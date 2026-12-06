@@ -55,7 +55,13 @@ return {
           vim.notify("未找到 codelldb，请先执行 :MasonInstall codelldb", vim.log.levels.ERROR)
           return
         end
-        callback({ type = "server", port = "${port}", executable = { command = codelldb_path, args = { "--port", "${port}" } } })
+        -- macOS 上必须显式指定 --liblldb，否则适配器启动后不响应请求
+        -- （表现为 "Debug adapter didn't respond"）
+        local args = { "--port", "${port}" }
+        if vim.uv.fs_stat(liblldb_path) then
+          vim.list_extend(args, { "--liblldb", liblldb_path })
+        end
+        callback({ type = "server", port = "${port}", executable = { command = codelldb_path, args = args } })
       end
 
       dap.configurations.c = {
