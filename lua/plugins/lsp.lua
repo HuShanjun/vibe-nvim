@@ -17,8 +17,13 @@
 -- mason 会把安装的二进制放到 ~/.local/share/nvim/mason/bin，
 -- 前置进 PATH 后 clangd / clang-format 才能被 LSP 与格式化插件找到。
 local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
+-- PATH 的分隔符随平台变化：Windows 用分号，macOS/Linux 用冒号。
+-- package.config 的第一行就是该平台的目录分隔符（Windows 为 \），
+-- 用它判断比硬编码 vim.fn.has("win32") 更稳（WSL 里仍是 Posix 规则）。
+local is_windows = package.config:sub(1, 1) == "\\"
+local path_sep = is_windows and ";" or ":"
 if vim.fn.isdirectory(mason_bin) == 1 and not vim.env.PATH:find(mason_bin, 1, true) then
-  vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
+  vim.env.PATH = mason_bin .. path_sep .. vim.env.PATH
 end
 
 return {
@@ -52,20 +57,31 @@ return {
 
       -- ---------- C/C++（clangd）----------
       vim.lsp.config("clangd", {
-        cmd = {
-          "clangd",
-          "--background-index",            -- 后台建立索引，跳转/引用才快（首次会吃 CPU）
-          "--background-index-priority=normal",
-          "--clang-tidy",                  -- 开启静态检查（常见 bug 与风格问题）
-          "--header-insertion=never",      -- 补全时不自动 #include，避免改乱文件
-          "--completion-style=detailed",   -- 补全带函数签名、返回类型、文档
-          "--function-arg-placeholders",   -- 补全函数时给出参数占位符 foo(int a, int b)
-          "--pch-storage=memory",          -- 预编译头放内存，大工程更快
-          "--inlay-hints",                 -- 内联提示：auto 推导类型、参数名
-          "--fallback-style=Google",       -- 没有 .clang-format 时的默认风格
-          "--all-scopes-completion",       -- 补全包含其他作用域的符号
-          "--header-insertion-decorators", -- 自动插入头文件时加注释说明来源
-        },
+        -- 用函数包一层：Windows 需要额外加参数，mac/Linux 不需要
+        cmd = (function()
+          local args = {
+            "clangd",
+            "--background-index",            -- 后台建立索引，跳转/引用才快（首次会吃 CPU）
+            "--background-index-priority=normal",
+            "--clang-tidy",                  -- 开启静态检查（常见 bug 与风格问题）
+            "--header-insertion=never",      -- 补全时不自动 #include，避免改乱文件
+            "--completion-style=detailed",   -- 补全带函数签名、返回类型、文档
+            "--function-arg-placeholders",   -- 补全函数时给出参数占位符 foo(int a, int b)
+            "--pch-storage=memory",          -- 预编译头放内存，大工程更快
+            "--inlay-hints",                 -- 内联提示：auto 推导类型、参数名
+            "--fallback-style=Google",       -- 没有 .clang-format 时的默认风格
+            "--all-scopes-completion",       -- 补全包含其他作用域的符号
+            "--header-insertion-decorators", -- 自动插入头文件时加注释说明来源
+          }
+          if is_windows then
+            -- MSVC 的标准库头文件藏在 Visual Studio 目录下，clangd 默认找不到，
+            -- 结果就是 #include <vector> 满屏红线。
+            -- --query-driver 允许 clangd 去询问编译器（cl.exe / clang-cl）
+            -- 由它自己上报系统头文件搜索路径，再据此解析标准库。
+            table.insert(args, "--query-driver=**")
+          end
+          return args
+        end)(),
         -- 从这些文件出现的位置向上寻找，作为工程根目录（决定索引范围）
         root_markers = {
           "compile_commands.json",
