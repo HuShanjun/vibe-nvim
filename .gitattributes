@@ -1,0 +1,13 @@
+# 统一换行符，避免在 Windows 上克隆后 lua 文件变成 CRLF（git diff 会变脏，
+# 部分插件读取配置时也可能因为 \r 出现奇怪的解析问题）。
+* text=auto eol=lf
+
+*.lua    text eol=lf
+*.md     text eol=lf
+*.json   text eol=lf
+*.yaml   text eol=lf
+
+# Windows 批处理脚本必须用 CRLF，否则部分 cmd 版本会解析异常
+*.bat    text eol=crlf
+*.cmd    text eol=crlf
+*.ps1    text eol=crlf

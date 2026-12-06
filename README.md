@@ -171,3 +171,59 @@ git diff HEAD~1        # 看某一步改了什么
 ```
 
 回滚某个功能：`git revert <commit>`；整体回到初始状态：`git checkout <commit> -- .`。
+
+## 八、在 Windows 上使用（MSVC 工具链）
+
+同一份配置可以直接在 Windows 跑，代码里已经按平台分支处理，不需要维护两份。差异只有下面这些。
+
+**1. 放配置的位置**
+
+```powershell
+# 克隆到 Neovim 默认读取的目录
+git clone <本仓库地址> "$env:LOCALAPPDATA\nvim"
+```
+
+**2. 装依赖（一次就好）**
+
+```powershell
+winget install Neovim.Neovim
+winget install LLVM.LLVM                 # 提供 clangd（LSP 本体）
+winget install BurntSushi.ripgrep.MSVC   # 全局搜索 Ctrl+Shift+F
+winget install sharkdp.fd                # 文件查找 Ctrl+P
+```
+
+还要装 **Visual Studio Build Tools**（勾「使用 C++ 的桌面开发」），它提供 `cl.exe`、MSVC 标准库和调试器。
+
+**3. 装 treesitter 解析器需要 C 编译器**
+
+`nvim-treesitter` 是现场编译解析器的，Windows 上要在「x64 Native Tools Command Prompt for VS」里启动 nvim，再执行：
+
+```vim
+:TSInstallSync c cpp lua vim vimdoc query cmake make json yaml bash markdown markdown_inline
+```
+
+直接在普通 PowerShell 里跑会因为找不到编译器而失败。
+
+**4. clangd 认 MSVC 头文件**
+
+配置里在 Windows 下加了 `--query-driver=**`，clangd 会去问 `cl.exe` 要系统头文件路径。前提是 **`cl.exe` 在 PATH 里**（用 Native Tools 环境启动，或在系统环境变量里加上 VS 的 `VC\Tools\MSVC\<版本>\bin\Hostx64\x64`）。否则 `#include <vector>` 会满屏红线，但代码本身是能编译的。
+
+**5. 编译与运行**
+
+| 操作 | macOS / Linux | Windows（MSVC） |
+| --- | --- | --- |
+| `Space tb` 单文件编译 | `clang++ ... -o /tmp/x.out` | `cl /nologo /std:c++17 /EHsc /Zi /W4 /utf-8 x.cpp /Fe:build\x.exe /Fo:build\` |
+| `Space tb` Makefile 工程 | `make -j` | `nmake` |
+| `Space tb` CMake 工程 | `cmake --build build -j` | 同上 |
+| `Space tr` 运行 | `./build/x` | `build\x.exe` |
+
+Windows 下产物和 `.obj` 都落在 `build\`，不污染源码目录。
+
+**6. 调试**
+
+`F5` 用 codelldb，Windows 不需要额外的库参数（配置里只在 macOS 才加 `--liblldb`）。需要注意：`Stop-Process` 之类杀进程的操作会被杀软拦，必要时把 `nvim.exe`、`codelldb.exe` 加入白名单。
+
+**7. 两个小坑**
+
+- `Ctrl+/` 在 Windows Terminal 里默认被占用，要在终端「操作」设置里删掉绑定，或改用 `Ctrl+_`。
+- 换行符已由 `.gitattributes` 锁定为 LF，clone 后不要用会改行尾的工具批量转换。
