@@ -105,13 +105,24 @@ return {
             if file == "" then
               cmd = "echo '没有可编译的文件'"
             elseif is_windows then
-              -- MSVC 单文件编译：
-              --   /nologo 去掉版权横幅、/std:c++17 标准、/EHsc 异常模型、
-              --   /Zi 生成调试信息（配合 codelldb 用）、/W4 四级警告、
-              --   /utf-8 源码按 UTF-8 解析（避免中文注释乱码）、
-              --   /Fe: 输出 exe 路径、/Fo: 中间文件目录（统一丢进 build/，不污染源码目录）
-              cmd = ('if not exist build mkdir build && cl /nologo /std:c++17 /EHsc /Zi /W4 /utf-8 "%s" /Fe:build\\%s.exe /Fo:build\\')
-                :format(file, stem)
+              -- Windows 上有两种常见编译环境，按 PATH 里实际有的编译器来选：
+              --   1) cl.exe  —— Visual Studio 生成工具，在「x64 Native Tools 命令提示符」
+              --      里会出现在 PATH；用 /Zi /W4 这类 MSVC 风格参数
+              --   2) clang++ —— 装了 LLVM（scoop/winget 都行）时可用，参数与 macOS 一致
+              if vim.fn.executable("cl") == 1 then
+                -- MSVC 单文件编译：
+                --   /nologo 去掉版权横幅、/std:c++17 标准、/EHsc 异常模型、
+                --   /Zi 生成调试信息（配合 codelldb 用）、/W4 四级警告、
+                --   /utf-8 源码按 UTF-8 解析（避免中文注释乱码）、
+                --   /Fe: 输出 exe 路径、/Fo: 中间文件目录（统一丢进 build/，不污染源码目录）
+                cmd = ('if not exist build mkdir build && cl /nologo /std:c++17 /EHsc /Zi /W4 /utf-8 "%s" /Fe:build\\%s.exe /Fo:build\\')
+                  :format(file, stem)
+              elseif vim.fn.executable("clang++") == 1 then
+                cmd = ('if not exist build mkdir build && clang++ -std=c++17 -g -Wall -Wextra "%s" -o build\\%s.exe')
+                  :format(file, stem)
+              else
+                cmd = "echo 未找到编译器：请安装 Visual Studio 生成工具（含 C++）或 LLVM"
+              end
             else
               cmd = ("clang++ -std=c++17 -g -Wall -Wextra %s -o /tmp/%s.out"):format(file, stem)
             end
