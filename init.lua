@@ -26,4 +26,10 @@ vim.g.maplocalleader = " "
 require("config.options")
 require("config.keymaps")
 require("config.autocmds")
+
+-- 忽略规则：读项目里的 .vscode/settings.json（files.exclude / search.exclude），
+-- 让文件树和全局搜索跟 VSCode 用同一份「哪些文件不算数」的清单。
+-- 必须在插件加载前准备好数据，插件 opts 里直接引用它的结果。
+require("config.ignore").setup()
+
 require("config.lazy")

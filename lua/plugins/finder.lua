@@ -12,24 +12,49 @@
 --   Ctrl+F         文件内查找      → <C-f>
 -- ============================================================================
 
--- 全局忽略规则：除了 .gitignore 自动生效外，再兜一层二进制产物，
+-- 忽略规则统一由 config/ignore.lua 提供（读项目 .vscode/settings.json 的
+-- files.exclude / search.exclude）。这里再补几条 C/C++ 的通用产物，
 -- 避免在 build 目录里搜出一堆 .o / .d 文件。
-local file_ignore_patterns = {
+local ignore = require("config.ignore")
+
+local EXTRA_PATTERNS = {
   "%.git/",
   "build/",
-  "cmake-build%-.*/",
+  "cmake%-build%-.*/",
   "node_modules/",
-  "%.o$",
-  "%.obj$",
-  "%.a$",
-  "%.so$",
-  "%.dylib$",
   "%.d$",
   "%.gcda$",
   "%.gcno$",
-  "%.DS_Store$",
   "compile_commands%.json$",
 }
+
+-- 合并两边的 Lua 模式，去重后交给 telescope
+local file_ignore_patterns = (function()
+  local set, list = {}, {}
+  local function push(v)
+    if v ~= "" and not set[v] then
+      set[v] = true
+      list[#list + 1] = v
+    end
+  end
+  for _, v in ipairs(ignore.lua_patterns) do
+    push(v)
+  end
+  for _, v in ipairs(EXTRA_PATTERNS) do
+    push(v)
+  end
+  return list
+end)()
+
+-- live_grep 用的是 ripgrep，file_ignore_patterns 对它不生效，
+-- 要靠 --glob 排除。规则每次调用时现取，:VibeIgnoreReload 后立刻生效。
+local function grep_args()
+  local args = { "--hidden", "--glob", "!.git/*" }
+  for _, v in ipairs(ignore.rg_args) do
+    args[#args + 1] = v
+  end
+  return args
+end
 
 return {
   {
@@ -94,7 +119,7 @@ return {
       },
       pickers = {
         find_files = { hidden = true },
-        live_grep = { additional_args = { "--hidden", "--glob", "!.git/*" } },
+        live_grep = { additional_args = grep_args },
         oldfiles = { only_cwd = true },
       },
     },

@@ -14,6 +14,7 @@
 │   │   ├── options.lua          编辑器基础选项
 │   │   ├── keymaps.lua          全局快捷键（对齐 VSCode）
 │   │   ├── autocmds.lua         自动命令（按文件类型、保存、大文件等）
+│   │   ├── ignore.lua           忽略规则（读 .vscode/settings.json，树与搜索共用）
 │   │   └── lazy.lua             lazy.nvim 引导与全局配置
 │   └── plugins/
 │       ├── colorscheme.lua      TokyoNight 主题 + C/C++ 专项高亮
@@ -237,3 +238,28 @@ Windows 下产物和 `.obj` 都落在 `build\`，不污染源码目录。
 
 - `Ctrl+/` 在 Windows Terminal 里默认被占用，要在终端「操作」设置里删掉绑定，或改用 `Ctrl+_`。
 - 换行符已由 `.gitattributes` 锁定为 LF，clone 后不要用会改行尾的工具批量转换。
+
+## 九、忽略规则：和 VSCode 共用同一份配置
+
+**为什么要共用。** 「哪些文件不算数」这件事，VSCode 写在项目根 `.vscode/settings.json` 的 `files.exclude`（资源管理器不显示）和 `search.exclude`（搜索时跳过）里。如果 nvim 再抄一份，两个编辑器会越走越偏：VSCode 里 `Intermediate` 早就隐藏了，nvim 里按 `Ctrl+P` 还能翻出几千个生成的头文件。
+
+**怎么做的。** `lua/config/ignore.lua` 从当前工作目录往上找最近的 `.vscode/settings.json`（最多 8 层，所以从 `trunk` 或 `client` 打开都能命中同一份），读出这两个字段中值为 `true` 的键，再转成各插件认识的形式：
+
+| VSCode 里的写法 | 转换后 | 作用对象 |
+| --- | --- | --- |
+| `"**/Intermediate": true` | `hide_by_name = { "Intermediate" }` | neo-tree 文件树 |
+| `"**/*.sln*": true` | `hide_by_pattern = { "*.sln*" }` | neo-tree 文件树 |
+| 同上两项 | Lua 模式（`Intermediate/`、`Intermediate$`） | telescope `find_files` |
+| 同上两项 | `--glob '!**/Intermediate/**'` | telescope `live_grep`（ripgrep） |
+
+`settings.json` 允许写注释和尾逗号，标准 JSON 解析器会直接报错，所以模块里先做了一遍「去注释 + 去尾逗号」的预处理再解析。
+
+**怎么用。**
+
+1. 正常在项目里打开 nvim 即可，规则在启动时自动加载；项目没有 `.vscode/settings.json` 时用内置兜底（`.git`、`.DS_Store`、`*.o`、`*.obj`、`*.pdb` 之类）。
+2. 改了 VSCode 的 `files.exclude` / `search.exclude` 后，在 nvim 里执行 `:VibeIgnoreReload`，文件树和搜索立刻按新规则过滤，不用重启。
+3. `:cd` / `:tcd` 切到别的项目时自动重读。
+4. 想临时看被隐藏的文件，文件树里按 `H`（toggle_hidden）。
+5. 想强制指定用别处的一份 clangd 或规则，环境变量 `VIBE_CLANGD` 管前者；忽略规则的来源只有 `.vscode/settings.json`，` :VibeIgnoreReload` 的提示里会打印实际读取的路径。
+
+**和 `.gitignore` 的关系。** 两条线互不替代：`.gitignore` 管版本控制，neo-tree 用它来隐藏未跟踪的产物（`hide_gitignored`）；`files.exclude` 管「想不想看见」。UE 工程两者内容大致重叠，所以看起来效果一样，但 `files.exclude` 里的东西即使被提交了也照样隐藏。

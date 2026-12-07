@@ -10,6 +10,33 @@
 --   <Space>e     同上（备用键，部分终端发不出 Ctrl+Shift）
 -- ============================================================================
 
+-- 过滤规则来自 config/ignore.lua：它会读项目里的 .vscode/settings.json，
+-- 把 files.exclude / search.exclude 转成这里要的「名字」和「通配」两类。
+-- 想改忽略列表，改 VSCode 的 settings.json 即可（然后 :VibeIgnoreReload），
+-- 不用回来动这个文件。
+local ignore = require("config.ignore")
+
+-- 项目规则之外，文件树还要额外挡掉的（只影响显示，不影响搜索）
+local EXTRA_NAMES = { ".git" }
+local EXTRA_GLOBS = { "*.o", "*.obj", "*.a", "*.lib", "*.pdb", "*.ilk", "*.pyc" }
+
+local function merge(base, extra)
+  local set, list = {}, {}
+  for _, v in ipairs(base) do
+    if not set[v] then
+      set[v] = true
+      list[#list + 1] = v
+    end
+  end
+  for _, v in ipairs(extra) do
+    if not set[v] then
+      set[v] = true
+      list[#list + 1] = v
+    end
+  end
+  return list
+end
+
 return {
   {
     "nvim-neo-tree/neo-tree.nvim",
@@ -50,8 +77,8 @@ return {
           visible = false,        -- false = 真正隐藏（等价 VSCode 的 files.exclude）
           hide_dotfiles = false,  -- 保留 .clangd / .clang-format / .gitignore 可见
           hide_gitignored = true, -- 自动隐藏 .gitignore 忽略的内容（build/ 等）
-          hide_by_name = { ".DS_Store", ".git" },
-          hide_by_pattern = { "*.o", "*.obj", "*.a", "*.dylib", "*.pyc" },
+          hide_by_name = merge(ignore.names, EXTRA_NAMES),
+          hide_by_pattern = merge(ignore.globs, EXTRA_GLOBS),
           never_show = { ".git", ".DS_Store" },
         },
       },
