@@ -163,6 +163,12 @@ clangd 需要编译参数才能正确解析代码，按优先级读取：
    `attempt to call method 'range' (a nil value)`（红字装饰提供者报错，按回车才能继续）。
    本仓库在 `queries/markdown/injections.scm` 放了一份改写版（用 0.12 原生的 `@injection.language`），
    按 runtimepath 顺序会覆盖插件自带的同名文件，无需手动改插件目录。
+7. **Unreal 工程必须让 clangd 和 clang-cl 版本一致**：UE 用 clang-cl 生成 SharedPCH，clangd 版本不同就无法复用 PCH，
+   而且不会提示「PCH 不兼容」，只会退化成重新解析几万个引擎头文件，结果是满屏假红线（未知类型、宏粘贴失败）+ 补全残缺。
+   本配置在 Windows 上用 `vswhere` 找到 Visual Studio，优先用**它自带的那份 clangd**（与 clang-cl 同版本）；
+   想换别的版本，设环境变量 `VIBE_CLANGD` 指向 clangd.exe 即可。
+   另外 UE 的编译数据库要靠 `UBT_compile_commands.bat` 生成到 `client\.compile-commands-dir\`，
+   改了模块的 `.Build.cs` 或增删 cpp 之后要重新跑一次，否则提示会退化。
 
 ## 七、版本管理
 
