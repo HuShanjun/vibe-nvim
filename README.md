@@ -159,6 +159,10 @@ clangd 需要编译参数才能正确解析代码，按优先级读取：
    另外，编译时务必带 `-g`（CMake 的 Debug 配置默认包含）。
    （已顺带对 codelldb 做了 ad-hoc 重签名并附加 `get-task-allow` 权限，仍需要上面的系统授权。）
 5. **`Ctrl+/` 终端键码**：部分终端发不出 `Ctrl+/`，此时用 `Ctrl+_` 或 `gcc`（普通模式）/ `gc`（可视模式）。
+6. **打开带代码块的 Markdown 报 treesitter 错误**：nvim-treesitter 的 master 分支已停止维护，它自带的 `markdown` 注入查询用的是旧指令 `#set-lang-from-info-string!`，在 Neovim 0.12 上会抛
+   `attempt to call method 'range' (a nil value)`（红字装饰提供者报错，按回车才能继续）。
+   本仓库在 `queries/markdown/injections.scm` 放了一份改写版（用 0.12 原生的 `@injection.language`），
+   按 runtimepath 顺序会覆盖插件自带的同名文件，无需手动改插件目录。
 
 ## 七、版本管理
 
