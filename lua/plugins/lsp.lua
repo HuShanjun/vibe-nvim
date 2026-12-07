@@ -26,6 +26,40 @@ if vim.fn.isdirectory(mason_bin) == 1 and not vim.env.PATH:find(mason_bin, 1, tr
   vim.env.PATH = mason_bin .. path_sep .. vim.env.PATH
 end
 
+-- ------------------------------------------------------ 选哪个 clangd 可执行 --
+-- 背景（很重要，UE 工程踩过坑）：
+--   Unreal 用 clang-cl 生成 SharedPCH，而 clangd 必须和生成 PCH 的 clang 版本
+--   一致，否则 PCH 加载失败 —— 不会报"PCH 不兼容"，而是退化成把几万个引擎头
+--   文件当场重新解析，然后吐出一堆假的语法错误（未知类型、宏粘贴失败…），
+--   表现就是「代码提示不太智能」「满屏红线」。
+--   实测：VS 18 的 clang-cl 是 22.1.3，scoop 装的 clangd 是 23.1.7，
+--   用 23 解析 UE 文件报 20 个错误，用 VS 自带的 clangd 22 则是 0 个。
+-- 策略：Windows 上优先用 Visual Studio 自带的那份 clangd（与 clang-cl 同版本），
+--       找不到再退回 PATH 里的 clangd；也可以用环境变量 VIBE_CLANGD 强制指定。
+local function resolve_clangd()
+  if vim.env.VIBE_CLANGD and vim.fn.executable(vim.env.VIBE_CLANGD) == 1 then
+    return vim.env.VIBE_CLANGD
+  end
+  if is_windows then
+    local vswhere = (vim.env["ProgramFiles(x86)"] or "C:/Program Files (x86)")
+      .. "/Microsoft Visual Studio/Installer/vswhere.exe"
+    if vim.fn.filereadable(vswhere) == 1 then
+      -- vswhere 在 Windows 上输出带 \r\n，必须 vim.trim 掉，否则拼出来的路径末尾多个回车，
+      -- executable() 判定为 0，整个分支静默失效
+      local vs = vim.trim(vim.fn.systemlist({ vswhere, "-latest", "-products", "*", "-property", "installationPath" })[1] or "")
+      if vs and vs ~= "" then
+        -- VS 自带 LLVM 的固定相对位置
+        local candidate = vs .. "/VC/Tools/Llvm/x64/bin/clangd.exe"
+        if vim.fn.executable(candidate) == 1 then
+          return candidate
+        end
+      end
+    end
+  end
+  return "clangd"
+end
+local clangd_bin = resolve_clangd()
+
 return {
   -- ------------------------------------------------------------ 工具安装器 --
   -- 用法：:Mason 打开面板，回车安装；或 :MasonInstall clangd clang-format
@@ -60,7 +94,7 @@ return {
         -- 用函数包一层：Windows 需要额外加参数，mac/Linux 不需要
         cmd = (function()
           local args = {
-            "clangd",
+            clangd_bin,                      -- 见文件顶部 resolve_clangd()：优先 VS 自带的 clangd
             "--background-index",            -- 后台建立索引，跳转/引用才快（首次会吃 CPU）
             "--background-index-priority=normal",
             "--clang-tidy",                  -- 开启静态检查（常见 bug 与风格问题）
