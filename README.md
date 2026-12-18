@@ -249,8 +249,16 @@ Windows 下产物和 `.obj` 都落在 `build\`，不污染源码目录。
 | --- | --- | --- |
 | `"**/Intermediate": true` | `hide_by_name = { "Intermediate" }` | neo-tree 文件树 |
 | `"**/*.sln*": true` | `hide_by_pattern = { "*.sln*" }` | neo-tree 文件树 |
-| 同上两项 | Lua 模式（`Intermediate/`、`Intermediate$`） | telescope `find_files` |
+| 同上两项 | Lua 模式（`[/\\]Intermediate[/\\]` 这类） | telescope 的第二道兜底过滤 |
+| 同上两项 | `rg --files -g '!**/Intermediate/**'` | `Ctrl+P` 的文件列表（主力） |
 | 同上两项 | `--glob '!**/Intermediate/**'` | telescope `live_grep`（ripgrep） |
+
+**`Ctrl+P` 为什么必须让 rg 自己排除。** 一开始的写法只在 Lua 里逐条匹配 telescope 的结果，实际用起来是失效的，原因有两个，都值得记下来：
+
+1. **路径分隔符对不上。** Windows 上 `rg --files` 输出的是 `client\Intermediate\Build\...`，而 VSCode 的规则是 `**/Intermediate`。模式里写 `/` 在 `string.find` 里永远匹配不到反斜杠，结果只有 `*.o`、`*.obj` 这类靠扩展名的规则生效，靠目录名的全部漏掉。现在所有模式都写成 `[/\\]` 两边兼容。
+2. **过滤发生在结果回来之后，量太大撑不住。** UE 工程 `E:\vg1\trunk` 实测 112033 个文件，其中 22577 个在 `Intermediate`/`Saved`/`Binaries`/`Build` 里；而且 `trunk` 不是 git 仓库，`.gitignore` 帮不上任何忙。让 telescope 在 Lua 里对十万条结果逐条跑几十个模式，既慢又容易出错。
+
+改成把规则下推成搜索命令的参数后（`ignore.find_command()`），遍历阶段就不会进入这些目录：同一个目录实测从 112033 条降到 23097 条，耗时 894ms，`Intermediate` 等目录里的文件一条不剩。
 
 `settings.json` 允许写注释和尾逗号，标准 JSON 解析器会直接报错，所以模块里先做了一遍「去注释 + 去尾逗号」的预处理再解析。
 
@@ -260,6 +268,7 @@ Windows 下产物和 `.obj` 都落在 `build\`，不污染源码目录。
 2. 改了 VSCode 的 `files.exclude` / `search.exclude` 后，在 nvim 里执行 `:VibeIgnoreReload`，文件树和搜索立刻按新规则过滤，不用重启。
 3. `:cd` / `:tcd` 切到别的项目时自动重读。
 4. 想临时看被隐藏的文件，文件树里按 `H`（toggle_hidden）。
-5. 想强制指定用别处的一份 clangd 或规则，环境变量 `VIBE_CLANGD` 管前者；忽略规则的来源只有 `.vscode/settings.json`，` :VibeIgnoreReload` 的提示里会打印实际读取的路径。
+5. `Ctrl+P` 每次打开都会重新拼一次搜索命令，所以 `:VibeIgnoreReload` 之后下一次按键就生效；想彻底不用某类文件，仍是改项目里的 `.vscode/settings.json` 最省事（比如这个工程里 `client\Source\VXCore\Tool\.venv` 还有 900 多个 pip 包文件没被排除）。
+6. 想强制指定用别处的一份 clangd 或规则，环境变量 `VIBE_CLANGD` 管前者；忽略规则的来源只有 `.vscode/settings.json`，` :VibeIgnoreReload` 的提示里会打印实际读取的路径。
 
 **和 `.gitignore` 的关系。** 两条线互不替代：`.gitignore` 管版本控制，neo-tree 用它来隐藏未跟踪的产物（`hide_gitignored`）；`files.exclude` 管「想不想看见」。UE 工程两者内容大致重叠，所以看起来效果一样，但 `files.exclude` 里的东西即使被提交了也照样隐藏。
