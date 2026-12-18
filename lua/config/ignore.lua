@@ -10,7 +10,11 @@
 --     VSCode 写法            用途                      转换结果
 --     "**/Intermediate"      精确目录名                hide_by_name（neo-tree）
 --     "**/*.sln*"            通配                      hide_by_pattern（neo-tree）
---     "**/Binaries"          按路径过滤搜索            lua_patterns（telescope）
+--     "**/Binaries"          按路径过滤搜索            lua_patterns（telescope 兜底）
+--     以上全部               让搜索工具自己跳过        find_command（rg -g / fd --exclude）
+--
+-- 第五节是重点：Ctrl+P 的文件列表不是靠 Lua 过滤出来的，而是直接把这些规则
+-- 变成 rg/fd 的命令行参数，遍历时就不进那些目录。
 --
 -- 查找方式：从当前工作目录往上找最近的 .vscode/settings.json，最多 8 层。
 --           （所以从 trunk 打开、或从 client 子目录打开，都能拿到同一份配置）
@@ -142,6 +146,25 @@ local function to_lua_pattern(segment)
   return s
 end
 
+-- Windows 上文件搜索工具（rg / fd）吐出的是反斜杠路径 client\Intermediate\Build\...
+-- 而 VSCode 的规则写成 **/Intermediate。模式里只写 "/" 在 %s 上永远匹配不上，
+-- 结果就是 Ctrl+P 里照旧冒出几万个 Intermediate 下的文件。
+-- 所以路径分隔符统一用字符类 [/\\] 同时兼容 / 和 \；
+-- 再配合 ^ 和结尾边界，避免 "Build" 把 "PreBuild" 一起误伤。
+local SEP = "[/\\]"
+
+-- 一个名字可能指目录（Intermediate）也可能指文件（.DS_Store），
+-- 且可能出现在顶层也可能嵌在深处，四种组合都生成
+local function name_patterns(name)
+  local p = to_lua_pattern(name)
+  return {
+    "^" .. p .. SEP, -- 顶层目录
+    SEP .. p .. SEP, -- 嵌套目录
+    "^" .. p .. "$", -- 顶层文件
+    SEP .. p .. "$", -- 嵌套文件
+  }
+end
+
 -- ---------------------------------------------------------------------------
 -- 四、对外数据与加载
 -- ---------------------------------------------------------------------------
@@ -181,10 +204,9 @@ function M.load(start_dir)
 
   for _, name in ipairs(DEFAULT_NAMES) do
     add_name(name)
-    -- 一个名字可能是目录也可能是文件（.DS_Store 是文件、Intermediate 是目录），
-    -- 两种形式都给上：以该名字结尾，或者该名字出现在某段路径里
-    add_lua(to_lua_pattern(name) .. "/")
-    add_lua(to_lua_pattern(name) .. "$")
+    for _, pat in ipairs(name_patterns(name)) do
+      add_lua(pat)
+    end
   end
   for _, glob in ipairs(DEFAULT_GLOBS) do
     add_glob(glob)
@@ -201,8 +223,9 @@ function M.load(start_dir)
       else
         -- 纯名字当精确匹配，性能更好也不容易误伤
         add_name(seg)
-        add_lua(to_lua_pattern(seg) .. "/")
-        add_lua(to_lua_pattern(seg) .. "$")
+        for _, pat in ipairs(name_patterns(seg)) do
+          add_lua(pat)
+        end
       end
     end
   end
@@ -234,6 +257,49 @@ function M.load(start_dir)
 
   M.source = settings
   return M
+end
+
+-- ---------------------------------------------------------------------------
+-- 五、把排除规则下推给文件搜索命令
+-- ---------------------------------------------------------------------------
+-- 为什么要这么做：UE 这种工程一个目录就有十万级文件（E:\vg1\trunk 实测 112033 个，
+-- 其中 22577 个在 Intermediate/Saved/Binaries/Build 里，而且 trunk 根本不是 git 仓库，
+-- 所以 .gitignore 帮不上忙）。只靠 telescope 在 Lua 里逐条匹配，
+-- 一是慢，二是路径分隔符不对就整条失效。改让 rg/fd 在遍历时直接剪掉这些目录，
+-- 结果是「根本不会产生这些条目」，又快又不会漏。
+M.find_command = function()
+  if vim.fn.executable("rg") == 1 then
+    -- rg 的 glob 用 / 表示层级，与平台无关，不需要处理反斜杠
+    local cmd = { "rg", "--files", "--color", "never" }
+    for _, name in ipairs(M.names) do
+      cmd[#cmd + 1] = "-g"
+      cmd[#cmd + 1] = "!**/" .. name .. "/**"
+      cmd[#cmd + 1] = "-g"
+      cmd[#cmd + 1] = "!**/" .. name
+    end
+    for _, glob in ipairs(M.globs) do
+      cmd[#cmd + 1] = "-g"
+      cmd[#cmd + 1] = "!**/" .. glob
+    end
+    return cmd
+  end
+
+  if vim.fn.executable("fd") == 1 then
+    -- fd 的 --exclude 只吃「名字/通配」，不含层级，所以直接传名字
+    local cmd = { "fd", "--type", "f", "--color", "never" }
+    for _, name in ipairs(M.names) do
+      cmd[#cmd + 1] = "--exclude"
+      cmd[#cmd + 1] = name
+    end
+    for _, glob in ipairs(M.globs) do
+      cmd[#cmd + 1] = "--exclude"
+      cmd[#cmd + 1] = glob
+    end
+    return cmd
+  end
+
+  -- 两个都没有就退回 telescope 自己挑（此时只剩 Lua 模式的兜底过滤）
+  return nil
 end
 
 -- 把规则推给已经在跑的插件（启动时插件还没加载，这里全部 pcall 兜住）

@@ -17,11 +17,14 @@
 -- 避免在 build 目录里搜出一堆 .o / .d 文件。
 local ignore = require("config.ignore")
 
+-- 兜底模式：真正干活的是下面 find_files 里交给 rg/fd 的排除参数，
+-- 这里只是「万一某条命令不支持排除参数」时 telescope 自己的第二道过滤。
+-- 路径分隔符统一写 [/\\]，否则 Windows 的反斜杠路径匹配不到。
 local EXTRA_PATTERNS = {
-  "%.git/",
-  "build/",
-  "cmake%-build%-.*/",
-  "node_modules/",
+  "[\\/]%.git[\\/]",
+  "[\\/]build[\\/]",
+  "[\\/]cmake%-build%-[^\\/]*[\\/]",
+  "[\\/]node_modules[\\/]",
   "%.d$",
   "%.gcda$",
   "%.gcno$",
@@ -56,6 +59,16 @@ local function grep_args()
   return args
 end
 
+-- Ctrl+P 的入口：把排除规则交给 rg/fd 自己处理，而不是等结果回来再在 Lua 里筛。
+-- 原因见 config/ignore.lua 第五节：只靠 Lua 过滤，Windows 的反斜杠路径匹配不上
+-- 目录类规则，Intermediate / Saved / Binaries 会原样出现。
+local function find_files()
+  require("telescope.builtin").find_files({
+    -- 返回 nil（本机既没 rg 也没 fd）时不传，让 telescope 走自己的默认命令
+    find_command = ignore.find_command(),
+  })
+end
+
 return {
   {
     "nvim-telescope/telescope.nvim",
@@ -63,7 +76,7 @@ return {
     dependencies = { "nvim-lua/plenary.nvim" },
     keys = {
       -- ---------- 打开文件 ----------
-      { "<C-p>", "<Cmd>Telescope find_files<CR>", desc = "打开文件（Ctrl+P）" },
+      { "<C-p>", find_files, desc = "打开文件（Ctrl+P）" },
       -- ---------- 命令面板 ----------
       { "<C-S-p>", "<Cmd>Telescope commands<CR>", desc = "命令面板（Ctrl+Shift+P）" },
       -- ---------- 全局文本搜索 ----------
@@ -76,7 +89,7 @@ return {
       { "<C-f>", "<Cmd>Telescope current_buffer_fuzzy_find<CR>", desc = "当前文件内查找（Ctrl+F）" },
 
       -- ---------- <Space>f 分组 ----------
-      { "<leader>ff", "<Cmd>Telescope find_files<CR>", desc = "查找文件" },
+      { "<leader>ff", find_files, desc = "查找文件" },
       { "<leader>fg", "<Cmd>Telescope git_files<CR>", desc = "查找 Git 跟踪的文件" },
       { "<leader>fr", "<Cmd>Telescope oldfiles<CR>", desc = "最近打开的文件" },
       { "<leader>fb", "<Cmd>Telescope buffers<CR>", desc = "已打开缓冲区" },
