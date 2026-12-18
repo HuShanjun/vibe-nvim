@@ -101,6 +101,55 @@ map("x", "<C-/>", "gc", { desc = "切换选中行注释", remap = true })
 map("n", "<C-_>", "gcc", { desc = "切换当前行注释（部分终端的 Ctrl+/ 键码）", remap = true })
 map("x", "<C-_>", "gc", { desc = "切换选中行注释（备用键）", remap = true })
 
+-- ------------------------------------------------------------ 头文件/实现 --
+-- VSCode 的 clangd 扩展用 Alt+O 在 .h 和 .cpp 之间切换，这里保持一致。
+-- 走的是 clangd 的 textDocument/switchSourceHeader，所以不是简单的改后缀：
+-- UE 里 Foo.h 的实现可能是 Foo.cpp，也可能在别的模块目录下，由 clangd 自己查。
+local function switch_source_header()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if vim.api.nvim_buf_get_name(bufnr) == "" then
+    return -- 无名缓冲区（比如刚打开还没保存的）直接忽略
+  end
+
+  -- 只找 clangd：别的 LSP（lua_ls、jsonls 等）不支持这个扩展方法
+  local client = vim.lsp.get_clients({ bufnr = bufnr, name = "clangd" })[1]
+  if not client then
+    vim.notify("头文件切换需要 clangd，当前缓冲区没附加 clangd", vim.log.levels.WARN)
+    return
+  end
+
+  client:request(
+    "textDocument/switchSourceHeader",
+    {
+      -- clangd 这个扩展方法要求 uri 放在参数根上，只给 textDocument 会报
+      -- InvalidParams: missing value at (root).uri（实测 VS clangd 22）
+      uri = vim.uri_from_bufnr(bufnr),
+      textDocument = vim.lsp.util.make_text_document_params(bufnr),
+    },
+    function(err, result)
+      if err then
+        vim.notify("切换失败：" .. (err.message or vim.inspect(err)), vim.log.levels.ERROR)
+        return
+      end
+      -- 找不到配对文件时 clangd 返回空字符串，不算错误
+      if type(result) ~= "string" or result == "" then
+        vim.notify("没找到对应的头文件/实现文件", vim.log.levels.INFO)
+        return
+      end
+      vim.cmd.edit(vim.fn.fnameescape(vim.uri_to_fname(result)))
+    end,
+    bufnr
+  )
+end
+
+map("n", "<A-o>", switch_source_header, { desc = "头文件/实现文件互跳（Alt+O）" })
+
+-- 部分终端（尤其不认 Alt 的）发不出 <A-o>，留个命令兜底，
+-- 也可以自己 :VibeSwitchHeader 或把它绑到别的键上
+vim.api.nvim_create_user_command("VibeSwitchHeader", switch_source_header, {
+  desc = "在头文件与实现文件之间切换（同 Alt+O）",
+})
+
 -- ------------------------------------------------------------ 其他体验 --
 -- 清除搜索高亮（VSCode 里点一下编辑器空白处）
 map("n", "<Esc>", "<Cmd>nohlsearch<CR>", { desc = "清除搜索高亮" })

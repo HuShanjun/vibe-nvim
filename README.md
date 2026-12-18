@@ -102,6 +102,7 @@ nvim          # 自动克隆 lazy.nvim 并安装全部插件
 | 格式化 | `Space+cf` |
 | 开关内联提示（推导类型/参数名） | `Space+ci` |
 | 工作区符号搜索 | `Space+cw` |
+| 头文件 / 实现文件互跳 | `Alt+O`（或 `:VibeSwitchHeader`） |
 
 ### 终端与调试
 
